@@ -1,0 +1,188 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#eaf5ef">
+  <title>AuraWell - Healthy Lifestyle Chatbot</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="knowledge-base.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+
+    <div id="sidebarBackdrop" class="sidebar-backdrop" hidden></div>
+
+    <aside id="sidebar" class="sidebar">
+      <div class="brand">
+        <span class="brand-icon">🌿</span>
+        <div>
+          <h2>AuraWell</h2>
+          <small>Healthy Lifestyle Guide</small>
+        </div>
+      </div>
+
+      <button id="closeSidebarBtn" class="icon-btn mobile-close">✕</button>
+
+      <div class="sidebar-content">
+        <h3>Wellness Topics</h3>
+        <div id="topicList" class="topic-list">
+          <button class="topic-btn" data-prompt="How can I eat a balanced diet?">🥗 Nutrition</button>
+          <button class="topic-btn" data-prompt="How much water should I drink?">💧 Hydration</button>
+          <button class="topic-btn" data-prompt="How can I improve my sleep?">😴 Sleep</button>
+          <button class="topic-btn" data-prompt="What exercises can beginners do?">🏃 Exercise</button>
+          <button class="topic-btn" data-prompt="How can I manage daily stress?">🧘 Stress management</button>
+          <button class="topic-btn" data-prompt="Give me some healthy daily habits.">🌱 Healthy habits</button>
+        </div>
+
+        <div class="hydration-card">
+          <h3>💧 Water Tracker</h3>
+          <p id="hydrationCountLabel">0 / 8 cups</p>
+          <div id="hydrationProgressBar" class="progress-track"
+               role="progressbar" aria-valuemin="0" aria-valuemax="8" aria-valuenow="0">
+            <div id="hydrationProgressFill" class="progress-fill"></div>
+          </div>
+          <div class="water-actions">
+            <button id="removeWaterBtn" class="small-btn">−</button>
+            <button id="addWaterBtn" class="small-btn">+ Add Water</button>
+          </div>
+        </div>
+
+<div class="hydration-card daily-tracker">
+  <h3>📊 Daily Wellness Tracker</h3>
+
+  <label for="sleepInput">😴 Sleep (hours)</label>
+  <input id="sleepInput" type="number" min="0" max="24" placeholder="e.g. 8">
+
+  <label for="stepsInput">🚶 Daily Steps</label>
+  <input id="stepsInput" type="number" min="0" placeholder="e.g. 5000">
+
+  <label for="exerciseInput">🏃 Exercise (minutes)</label>
+  <input id="exerciseInput" type="number" min="0" placeholder="e.g. 30">
+
+  <button id="saveWellnessBtn" class="small-btn">Save Today's Progress</button>
+  <p id="wellnessFeedback">Your daily progress will appear here.</p>
+</div>
+
+        <div class="daily-tip-card">
+          <h3>🌞 Daily Wellness Tip</h3>
+          <p id="dailyTipText">Start your day with a healthy habit.</p>
+          <button id="nextTipBtn" class="text-btn">Next tip →</button>
+        </div>
+      </div>
+
+      <div class="sidebar-footer">
+        <button id="openBreathingBtn" class="menu-btn">🧘 Breathing Exercise</button>
+        <button id="openSettingsBtn" class="menu-btn">⚙️ AI Settings</button>
+        <button id="openDisclaimerBtn" class="menu-btn">ⓘ Disclaimer</button>
+      </div>
+    </aside>
+
+    <main class="main-panel">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="openSidebarBtn" class="icon-btn">☰</button>
+          <div>
+            <h1>Healthy Lifestyle Awareness Chat</h1>
+            <p><span class="online-dot"></span> <span id="modeBadge">Built-in Wellness Guide (Offline Ready)</span></p>
+          </div>
+        </div>
+
+        <div class="header-actions">
+          <button id="themeToggleBtn" class="icon-btn" title="Toggle theme">🌙</button>
+          <button id="exportChatBtn" class="icon-btn" title="Export chat">📥</button>
+          <button id="clearChatBtn" class="icon-btn" title="Clear chat">🗑️</button>
+        </div>
+      </header>
+
+      <div class="notice">
+        ℹ️ <strong>Awareness & Education:</strong> Ask about nutrition,
+        exercise, sleep, hydration, or stress. For personal diagnoses or
+        emergencies, always consult a licensed healthcare professional.
+      </div>
+
+      <section id="chatLog" class="chat-log" aria-live="polite"></section>
+
+      <footer class="composer-area">
+        <form id="chatForm" class="composer">
+          <textarea id="messageInput" rows="1"
+            placeholder="Ask about balanced meals, sleep tips, desk stretches, hydration..."
+            aria-label="Your message"></textarea>
+          <button id="sendBtn" type="submit">Send ➤</button>
+        </form>
+        <p class="footer-note">AuraWell provides educational wellness information, not medical treatment.</p>
+      </footer>
+    </main>
+  </div>
+
+
+<!-- AI Settings -->
+<dialog id="settingsDialog">
+  <form id="settingsForm" class="dialog-content">
+    <h2>⚙️ AuraWell Connection Status</h2>
+
+    <p>
+      AuraWell automatically selects the response mode based on your
+      internet connection.
+    </p>
+
+    <div class="option-row">
+      <span>
+        <strong>🌐 Online Mode</strong><br>
+        Uses Gemini AI when the internet and AI service are available.
+      </span>
+    </div>
+
+    <div class="option-row">
+      <span>
+        <strong>🌿 Offline Mode</strong><br>
+        Uses the built-in wellness guide when offline.
+      </span>
+    </div>
+
+    <p class="help-text">
+      No manual switching or customer API key is required.
+    </p>
+
+    <div class="dialog-actions">
+      <button type="button" class="primary-btn"
+        data-close-dialog="settingsDialog">
+        Close
+      </button>
+    </div>
+  </form>
+</dialog>
+
+
+  <!-- Breathing Exercise -->
+  <dialog id="breathingDialog">
+    <div class="dialog-content">
+      <h2>🧘 Guided Breathing</h2>
+      <p>Follow the four-step breathing cycle.</p>
+      <div id="breathingOrb" class="breathing-orb"></div>
+      <h3 id="breathingPhaseText">Ready</h3>
+      <p id="breathingTimerText">Cycle 0 of 4</p>
+      <div class="dialog-actions">
+       <button id="startBreathingBtn" class="primary-btn">Start</button>
+        <button id="stopBreathingBtn" class="secondary-btn" hidden>Stop</button>
+        <button type="button" class="secondary-btn" data-close-dialog="breathingDialog">Close</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Disclaimer -->
+  <dialog id="disclaimerDialog">
+    <div class="dialog-content">
+      <h2>Health Disclaimer</h2>
+      <p>AuraWell is designed for general health awareness and educational purposes.</p>
+      <p>It does not diagnose, treat, or prevent medical conditions. Always seek advice from a qualified healthcare professional for medical concerns.</p>
+      <div class="dialog-actions">
+        <button type="button" class="primary-btn" data-close-dialog="disclaimerDialog">Understood</button>
+      </div>
+    </div>
+  </dialog>
+
+</body>
+</html>
