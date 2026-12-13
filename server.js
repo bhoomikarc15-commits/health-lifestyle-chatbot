@@ -10,7 +10,7 @@ const app = express();
 const MAX_MESSAGE_LENGTH = 4000;
 
 app.use(cors());
-app.use(express.json());
+app.use(express.json(express.json({limit:"10kb"}));
 app.use(express.static(path.join(__dirname, "public")));
 app.post("/api/chat", async (req, res) => {
     try {
