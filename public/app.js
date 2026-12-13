@@ -1,16 +1,18 @@
 /**
- * AuraWell — Healthy Lifestyle Awareness Chatbot Controller
- * Manages chat UI, persistence, hydration tracker, guided breathing,
+ * AuraWell — Antigravity / ChatGPT-Style Healthy Lifestyle AI Assistant
+ * Supports multi-conversation sidebar history, welcome starter cards,
+ * collapsible sidebar, copy-to-clipboard, hydration tracker, guided breathing,
  * light/dark theme, and optional Gemini AI mode with offline KB fallback.
  */
 
-(async function () {
+(function () {
   "use strict";
 
   const STORAGE_KEYS = {
-    MESSAGES: "aurawell_chat_history_v1",
+    THREADS: "aurawell_threads_v2",
+    ACTIVE_THREAD: "aurawell_active_thread_v2",
     HYDRATION: "aurawell_hydration_v1",
-    THEME: "aurawell_theme_v1",
+    THEME: "aurawell_theme_v2",
     MODE: "aurawell_engine_mode_v1"
   };
 
@@ -21,18 +23,30 @@
   const HYDRATION_GOAL = 8;
   const GEMINI_MODEL = "gemini-3-flash-preview";
 
-  // DOM References
   const els = {
+    appLayout: document.getElementById("appLayout"),
     sidebar: document.getElementById("sidebar"),
     sidebarBackdrop: document.getElementById("sidebarBackdrop"),
     openSidebarBtn: document.getElementById("openSidebarBtn"),
     closeSidebarBtn: document.getElementById("closeSidebarBtn"),
+    newChatBtn: document.getElementById("newChatBtn"),
+    chatHistoryList: document.getElementById("chatHistoryList"),
+    topicList: document.getElementById("topicList"),
 
+    welcomeState: document.getElementById("welcomeState"),
+    starterGrid: document.getElementById("starterGrid"),
+    chatScrollArea: document.getElementById("chatScrollArea"),
     chatLog: document.getElementById("chatLog"),
+
     chatForm: document.getElementById("chatForm"),
     messageInput: document.getElementById("messageInput"),
     sendBtn: document.getElementById("sendBtn"),
+    composerBreathingBtn: document.getElementById("composerBreathingBtn"),
+    composerTipBtn: document.getElementById("composerTipBtn"),
+
     modeBadge: document.getElementById("modeBadge"),
+    themeToggleBtn: document.getElementById("themeToggleBtn"),
+    exportChatBtn: document.getElementById("exportChatBtn"),
 
     hydrationCountLabel: document.getElementById("hydrationCountLabel"),
     hydrationProgressBar: document.getElementById("hydrationProgressBar"),
@@ -42,11 +56,6 @@
 
     dailyTipText: document.getElementById("dailyTipText"),
     nextTipBtn: document.getElementById("nextTipBtn"),
-    topicList: document.getElementById("topicList"),
-
-    themeToggleBtn: document.getElementById("themeToggleBtn"),
-    exportChatBtn: document.getElementById("exportChatBtn"),
-    clearChatBtn: document.getElementById("clearChatBtn"),
 
     openSettingsBtn: document.getElementById("openSettingsBtn"),
     settingsDialog: document.getElementById("settingsDialog"),
@@ -66,13 +75,12 @@
     disclaimerDialog: document.getElementById("disclaimerDialog")
   };
 
-  // App State
-  let messages = [];
+  let threads = [];
+  let activeThreadId = null;
   let isGenerating = false;
   let currentTipIndex = 0;
-  let engineMode = navigator.onLine ? "gemini" : "offline";
+  let engineMode = localStorage.getItem(STORAGE_KEYS.MODE) || "offline";
 
-  // Breathing Exercise State
   let breathingInterval = null;
   let breathingRunning = false;
 
@@ -82,27 +90,22 @@
 
   function init() {
     initTheme();
+    initResponsiveSidebar();
     initHydration();
     initDailyTip();
     initEngineBadge();
-    loadMessages();
+    loadThreads();
     bindEvents();
-    // Automatic internet connection detection
-window.addEventListener("online", () => {
-  engineMode = "gemini";
-  initEngineBadge();
-  console.log("Online mode activated");
-});
-
-window.addEventListener("offline", () => {
-  engineMode = "offline";
-  initEngineBadge();
-  console.log("Offline mode activated");
-});
   }
 
   function bindEvents() {
-    // Composer submit & keyboard shortcuts
+    // New Chat & Sidebar Toggle
+    els.newChatBtn.addEventListener("click", startNewChat);
+    els.openSidebarBtn.addEventListener("click", () => setSidebarOpen(true));
+    els.closeSidebarBtn.addEventListener("click", () => setSidebarOpen(false));
+    els.sidebarBackdrop.addEventListener("click", () => setSidebarOpen(false));
+
+    // Composer
     els.chatForm.addEventListener("submit", handleFormSubmit);
     els.messageInput.addEventListener("input", autoResizeTextarea);
     els.messageInput.addEventListener("keydown", (event) => {
@@ -112,61 +115,92 @@ window.addEventListener("offline", () => {
       }
     });
 
-    // Sidebar topic quick-prompts
-    els.topicList.addEventListener("click", (event) => {
-      const btn = event.target.closest(".topic-btn");
-      if (!btn) return;
-      const prompt = btn.dataset.prompt;
-      if (prompt) {
-        closeMobileSidebar();
-        submitUserMessage(prompt);
+    // Starter Cards & Sidebar Topics
+    els.starterGrid.addEventListener("click", (event) => {
+      const card = event.target.closest(".starter-card");
+      if (card && card.dataset.prompt) {
+        submitUserMessage(card.dataset.prompt);
       }
     });
 
-    // Mobile drawer
-    els.openSidebarBtn.addEventListener("click", openMobileSidebar);
-    els.closeSidebarBtn.addEventListener("click", closeMobileSidebar);
-    els.sidebarBackdrop.addEventListener("click", closeMobileSidebar);
+    els.topicList.addEventListener("click", (event) => {
+      const item = event.target.closest(".topic-item");
+      if (item && item.dataset.prompt) {
+        if (isMobileViewport()) setSidebarOpen(false);
+        submitUserMessage(item.dataset.prompt);
+      }
+    });
+
+    // Composer quick chips
+    els.composerBreathingBtn.addEventListener("click", () => els.breathingDialog.showModal());
+    els.composerTipBtn.addEventListener("click", () => {
+      submitUserMessage("Share a practical healthy morning or evening routine I can build");
+    });
 
     // Hydration tracker
     els.addWaterBtn.addEventListener("click", () => updateHydration(1));
     els.removeWaterBtn.addEventListener("click", () => updateHydration(-1));
 
-    // Daily tip shuffle
+    // Daily tip
     els.nextTipBtn.addEventListener("click", showNextTip);
 
     // Header actions
     els.themeToggleBtn.addEventListener("click", toggleTheme);
-    els.exportChatBtn.addEventListener("click", exportChatTranscript);
-    els.clearChatBtn.addEventListener("click", clearConversation);
+    els.exportChatBtn.addEventListener("click", exportActiveChat);
 
-    // Dialog openers
+    // Modals
     els.openSettingsBtn.addEventListener("click", openSettingsModal);
-    els.openBreathingBtn.addEventListener("click", () => els.breathingDialog.showModal());
-    els.openDisclaimerBtn.addEventListener("click", () => els.disclaimerDialog.showModal());
+    els.openBreathingBtn.addEventListener("click", () => {
+      if (isMobileViewport()) setSidebarOpen(false);
+      els.breathingDialog.showModal();
+    });
+    els.openDisclaimerBtn.addEventListener("click", () => {
+      if (isMobileViewport()) setSidebarOpen(false);
+      els.disclaimerDialog.showModal();
+    });
 
-    // Close dialog buttons
     document.querySelectorAll("[data-close-dialog]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        const dialogId = btn.getAttribute("data-close-dialog");
-        const dialog = document.getElementById(dialogId);
+        const dialog = document.getElementById(btn.getAttribute("data-close-dialog"));
         if (dialog) dialog.close();
       });
     });
 
-    // Settings form
-els.settingsForm.addEventListener("submit", saveSettings);
-    // Breathing controls
+    [els.settingsDialog, els.breathingDialog, els.disclaimerDialog].forEach((dialog) => {
+      dialog.addEventListener("click", (event) => {
+        if (event.target === dialog) dialog.close();
+      });
+    });
+
+    // Settings Form
+    els.settingsForm.addEventListener("change", (event) => {
+      if (event.target.name === "engineMode") {
+        els.apiKeySection.hidden = event.target.value !== "gemini";
+      }
+    });
+    els.settingsForm.addEventListener("submit", saveSettings);
+
+    // Breathing Controls
     els.startBreathingBtn.addEventListener("click", startBreathingExercise);
     els.stopBreathingBtn.addEventListener("click", resetBreathingExercise);
     els.breathingDialog.addEventListener("close", resetBreathingExercise);
+  }
 
-    // Escape closes mobile sidebar
-    document.addEventListener("keydown", (event) => {
-      if (event.key === "Escape") {
-        closeMobileSidebar();
-      }
-    });
+  /* ========================================================================
+     Sidebar Collapse & Responsive State
+     ======================================================================== */
+
+  function isMobileViewport() {
+    return window.innerWidth <= 820;
+  }
+
+  function initResponsiveSidebar() {
+    setSidebarOpen(!isMobileViewport());
+  }
+
+  function setSidebarOpen(open) {
+    els.appLayout.classList.toggle("sidebar-collapsed", !open);
+    els.sidebarBackdrop.hidden = !(open && isMobileViewport());
   }
 
   /* ========================================================================
@@ -174,34 +208,36 @@ els.settingsForm.addEventListener("submit", saveSettings);
      ======================================================================== */
 
   function initTheme() {
-    const saved = localStorage.getItem(STORAGE_KEYS.THEME);
-    const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
-    const theme = saved || (prefersDark ? "dark" : "light");
-    applyTheme(theme);
+    const saved = localStorage.getItem(STORAGE_KEYS.THEME) || "dark";
+    applyTheme(saved);
   }
 
   function applyTheme(theme) {
     document.documentElement.setAttribute("data-theme", theme);
     els.themeToggleBtn.textContent = theme === "dark" ? "☀️" : "🌙";
-    els.themeToggleBtn.title = theme === "dark" ? "Switch to light theme" : "Switch to dark theme";
+    els.themeToggleBtn.title = theme === "dark" ? "Switch to light mode" : "Switch to dark mode";
     localStorage.setItem(STORAGE_KEYS.THEME, theme);
   }
 
   function toggleTheme() {
-    const current = document.documentElement.getAttribute("data-theme") || "light";
+    const current = document.documentElement.getAttribute("data-theme") || "dark";
     applyTheme(current === "dark" ? "light" : "dark");
   }
 
-
-function initEngineBadge() {
-  if (navigator.onLine && engineMode === "gemini") {
-    els.modeBadge.textContent = "Online: Gemini AI + Wellness Guardrails";
-  } else {
-    els.modeBadge.textContent = "Offline: Built-in Wellness Guide";
+  function initEngineBadge() {
+    const hasKey = Boolean(sessionStorage.getItem(SESSION_KEYS.API_KEY));
+    if (engineMode === "gemini" && hasKey) {
+      els.modeBadge.textContent = "Gemini AI";
+    } else {
+      if (engineMode === "gemini" && !hasKey) {
+        engineMode = "offline";
+      }
+      els.modeBadge.textContent = "Wellness Guide";
+    }
   }
-}
+
   /* ========================================================================
-     Hydration Tracker (persisted per local calendar day)
+     Hydration Tracker
      ======================================================================== */
 
   function getTodayKey() {
@@ -233,7 +269,7 @@ function initEngineBadge() {
   }
 
   function renderHydration(cups) {
-    els.hydrationCountLabel.textContent = `${cups} / ${HYDRATION_GOAL} cups`;
+    els.hydrationCountLabel.textContent = `${cups} / ${HYDRATION_GOAL}`;
     const pct = Math.min(100, Math.round((cups / HYDRATION_GOAL) * 100));
     els.hydrationProgressFill.style.width = `${pct}%`;
     els.hydrationProgressBar.setAttribute("aria-valuenow", String(Math.min(cups, HYDRATION_GOAL)));
@@ -245,8 +281,7 @@ function initEngineBadge() {
 
   function initDailyTip() {
     const tips = window.WellnessKB.DAILY_TIPS;
-    const dayIndex = new Date().getDate() % tips.length;
-    currentTipIndex = dayIndex;
+    currentTipIndex = new Date().getDate() % tips.length;
     els.dailyTipText.textContent = tips[currentTipIndex];
   }
 
@@ -257,163 +292,263 @@ function initEngineBadge() {
   }
 
   /* ========================================================================
-     Chat Persistence & Rendering
+     Multi-Conversation Thread Management
      ======================================================================== */
 
-  function createWelcomeMessage() {
-    const welcome = window.WellnessKB.getResponse("hello");
+  function createEmptyThread() {
     return {
-      id: generateId(),
-      role: "bot",
-      timestamp: formatTime(new Date()),
-      payload: welcome
+      id: `chat_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      title: "New wellness chat",
+      messages: []
     };
   }
 
-  function loadMessages() {
+  function loadThreads() {
     try {
-      const saved = JSON.parse(localStorage.getItem(STORAGE_KEYS.MESSAGES) || "null");
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEYS.THREADS) || "null");
       if (Array.isArray(saved) && saved.length > 0) {
-        messages = saved;
+        threads = saved;
       } else {
-        messages = [createWelcomeMessage()];
-        saveMessages();
+        threads = [createEmptyThread()];
       }
     } catch {
-      messages = [createWelcomeMessage()];
+      threads = [createEmptyThread()];
     }
-    renderAllMessages();
+
+    const savedActive = localStorage.getItem(STORAGE_KEYS.ACTIVE_THREAD);
+    activeThreadId = threads.some((t) => t.id === savedActive) ? savedActive : threads[0].id;
+    saveThreads();
+    renderHistorySidebar();
+    renderActiveThread();
   }
 
-  function saveMessages() {
-    // Keep last 60 messages to prevent unbounded storage growth
-    const trimmed = messages.slice(-60);
-    messages = trimmed;
-    localStorage.setItem(STORAGE_KEYS.MESSAGES, JSON.stringify(trimmed));
+  function saveThreads() {
+    threads = threads.slice(0, 20);
+    localStorage.setItem(STORAGE_KEYS.THREADS, JSON.stringify(threads));
+    localStorage.setItem(STORAGE_KEYS.ACTIVE_THREAD, activeThreadId);
   }
 
-  function renderAllMessages() {
+  function getActiveThread() {
+    return threads.find((t) => t.id === activeThreadId) || threads[0];
+  }
+
+  function startNewChat() {
+    const current = getActiveThread();
+    // Reuse current thread if it is already empty
+    if (current && current.messages.length === 0) {
+      if (isMobileViewport()) setSidebarOpen(false);
+      els.messageInput.focus();
+      return;
+    }
+
+    const fresh = createEmptyThread();
+    threads.unshift(fresh);
+    activeThreadId = fresh.id;
+    saveThreads();
+    renderHistorySidebar();
+    renderActiveThread();
+    if (isMobileViewport()) setSidebarOpen(false);
+    els.messageInput.focus();
+  }
+
+  function switchThread(threadId) {
+    if (isGenerating) return;
+    activeThreadId = threadId;
+    saveThreads();
+    renderHistorySidebar();
+    renderActiveThread();
+    if (isMobileViewport()) setSidebarOpen(false);
+  }
+
+  function deleteThread(threadId) {
+    if (isGenerating) return;
+    threads = threads.filter((t) => t.id !== threadId);
+    if (threads.length === 0) {
+      threads = [createEmptyThread()];
+    }
+    if (!threads.some((t) => t.id === activeThreadId)) {
+      activeThreadId = threads[0].id;
+    }
+    saveThreads();
+    renderHistorySidebar();
+    renderActiveThread();
+  }
+
+  function renderHistorySidebar() {
+    els.chatHistoryList.innerHTML = "";
+    threads.forEach((thread) => {
+      const li = document.createElement("li");
+      li.className = `history-item${thread.id === activeThreadId ? " active" : ""}`;
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "history-item-btn";
+      btn.textContent = thread.title;
+      btn.title = thread.title;
+      btn.addEventListener("click", () => switchThread(thread.id));
+
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "history-delete-btn";
+      delBtn.textContent = "✕";
+      delBtn.title = "Delete chat";
+      delBtn.setAttribute("aria-label", `Delete ${thread.title}`);
+      delBtn.addEventListener("click", (event) => {
+        event.stopPropagation();
+        deleteThread(thread.id);
+      });
+
+      li.appendChild(btn);
+      li.appendChild(delBtn);
+      els.chatHistoryList.appendChild(li);
+    });
+  }
+
+  /* ========================================================================
+     Chat Rendering (Antigravity / ChatGPT Prose Style)
+     ======================================================================== */
+
+  function renderActiveThread() {
+    const thread = getActiveThread();
+    const hasMessages = thread.messages.length > 0;
+
+    els.welcomeState.hidden = hasMessages;
+    els.chatLog.hidden = !hasMessages;
     els.chatLog.innerHTML = "";
-    messages.forEach((msg, idx) => {
-      const isLatestBot = msg.role === "bot" && idx === messages.length - 1;
+
+    thread.messages.forEach((msg, idx) => {
+      const isLatestBot = msg.role === "bot" && idx === thread.messages.length - 1;
       els.chatLog.appendChild(buildMessageElement(msg, isLatestBot));
     });
-    scrollToBottom();
-  }
 
-  function appendMessage(msg) {
-    messages.push(msg);
-    saveMessages();
-    renderAllMessages();
+    scrollToBottom();
   }
 
   function buildMessageElement(msg, showSuggestions) {
     const row = document.createElement("article");
     row.className = `message-row ${msg.role}`;
 
-    const avatar = document.createElement("div");
-    avatar.className = "avatar";
-    avatar.setAttribute("aria-hidden", "true");
-    avatar.textContent = msg.role === "user" ? "🧑" : "🌿";
-
-    const stack = document.createElement("div");
-    stack.className = "message-stack";
-
-    const bubble = document.createElement("div");
-    bubble.className = "bubble";
-
     if (msg.role === "user") {
-      const p = document.createElement("p");
-      p.textContent = msg.text;
-      bubble.appendChild(p);
+      const bubble = document.createElement("div");
+      bubble.className = "user-bubble";
+      bubble.textContent = msg.text;
+      row.appendChild(bubble);
+      return row;
+    }
+
+    const badge = document.createElement("div");
+    badge.className = "bot-badge";
+    badge.setAttribute("aria-hidden", "true");
+    badge.textContent = "🌿";
+
+    const content = document.createElement("div");
+    content.className = "assistant-content";
+
+    const payload = msg.payload || {};
+    if (payload.isSafetyAlert) {
+      content.classList.add("safety-alert");
+    }
+
+    let plainTextForCopy = "";
+
+    if (payload.rawMarkdown) {
+      plainTextForCopy = payload.rawMarkdown;
+      const body = document.createElement("div");
+      body.innerHTML = formatMarkdownToSafeHTML(payload.rawMarkdown);
+      content.appendChild(body);
     } else {
-      const payload = msg.payload || {};
-      if (payload.isSafetyAlert) {
-        bubble.classList.add("safety-alert");
+      if (payload.title) {
+        const h3 = document.createElement("h3");
+        h3.textContent = payload.title;
+        content.appendChild(h3);
+        plainTextForCopy += `${payload.title}\n\n`;
       }
 
-      if (payload.rawMarkdown) {
-        bubble.innerHTML = formatMarkdownToSafeHTML(payload.rawMarkdown);
+      if (Array.isArray(payload.sections)) {
+        const body = document.createElement("div");
+        body.innerHTML = formatMarkdownToSafeHTML(payload.sections.join("\n"));
+        content.appendChild(body);
+        plainTextForCopy += `${payload.sections.join("\n")}\n`;
+      }
+
+      if (payload.tip) {
+        const tipBox = document.createElement("div");
+        tipBox.className = "callout-tip";
+        tipBox.innerHTML = `<strong>Try Today:</strong> ${escapeHTML(payload.tip)}`;
+        content.appendChild(tipBox);
+        plainTextForCopy += `\nTry Today: ${payload.tip}`;
+      }
+
+      if (payload.fallbackNote) {
         const note = document.createElement("div");
-        note.className = "disclaimer-note";
-        note.textContent = "General wellness awareness only — consult a qualified healthcare professional for personal medical advice.";
-        bubble.appendChild(note);
-      } else {
-        if (payload.title) {
-          const h3 = document.createElement("h3");
-          h3.textContent = payload.title;
-          bubble.appendChild(h3);
-        }
+        note.className = "msg-action-btn";
+        note.style.cursor = "default";
+        note.textContent = payload.fallbackNote;
+        content.appendChild(note);
+      }
 
-        if (Array.isArray(payload.sections)) {
-          const bodyHtml = formatMarkdownToSafeHTML(payload.sections.join("\n"));
-          const contentWrap = document.createElement("div");
-          contentWrap.innerHTML = bodyHtml;
-          bubble.appendChild(contentWrap);
-        }
-
-        if (payload.tip) {
-          const tipBox = document.createElement("div");
-          tipBox.className = "callout-tip";
-          tipBox.innerHTML = `<strong>Try Today:</strong> ${escapeHTML(payload.tip)}`;
-          bubble.appendChild(tipBox);
-        }
-
-        if (payload.actionButton && payload.actionButton.type === "breathing") {
-          const cta = document.createElement("button");
-          cta.type = "button";
-          cta.className = "inline-action-btn";
-          cta.textContent = payload.actionButton.label;
-          cta.addEventListener("click", () => els.breathingDialog.showModal());
-          bubble.appendChild(cta);
-        }
-
-        if (!payload.isSafetyAlert) {
-          const note = document.createElement("div");
-          note.className = "disclaimer-note";
-          note.textContent = "Educational wellness info only — not a medical diagnosis or treatment.";
-          bubble.appendChild(note);
-        }
+      if (payload.actionButton && payload.actionButton.type === "breathing") {
+        const cta = document.createElement("button");
+        cta.type = "button";
+        cta.className = "inline-action-btn";
+        cta.textContent = payload.actionButton.label;
+        cta.addEventListener("click", () => els.breathingDialog.showModal());
+        content.appendChild(cta);
       }
     }
 
-    stack.appendChild(bubble);
+    // Subtle copy button like ChatGPT / Antigravity
+    const actionsRow = document.createElement("div");
+    actionsRow.className = "msg-actions";
+    const copyBtn = document.createElement("button");
+    copyBtn.type = "button";
+    copyBtn.className = "msg-action-btn";
+    copyBtn.textContent = "📋 Copy";
+    copyBtn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(plainTextForCopy.trim());
+        copyBtn.textContent = "✓ Copied";
+        setTimeout(() => {
+          copyBtn.textContent = "📋 Copy";
+        }, 1600);
+      } catch {
+        // Clipboard permission unavailable
+      }
+    });
+    actionsRow.appendChild(copyBtn);
+    content.appendChild(actionsRow);
 
-    // Suggestion chips on the latest bot reply
-    if (msg.role === "bot" && showSuggestions && msg.payload && Array.isArray(msg.payload.suggestions) && msg.payload.suggestions.length > 0) {
+    // Follow-up chips on latest assistant turn
+    if (showSuggestions && Array.isArray(payload.suggestions) && payload.suggestions.length > 0) {
       const chipRow = document.createElement("div");
       chipRow.className = "chip-row";
-      msg.payload.suggestions.forEach((suggestionText) => {
+      payload.suggestions.forEach((text) => {
         const chip = document.createElement("button");
         chip.type = "button";
         chip.className = "chip-btn";
-        chip.textContent = suggestionText;
-        chip.addEventListener("click", () => submitUserMessage(suggestionText));
+        chip.textContent = text;
+        chip.addEventListener("click", () => submitUserMessage(text));
         chipRow.appendChild(chip);
       });
-      stack.appendChild(chipRow);
+      content.appendChild(chipRow);
     }
 
-    const meta = document.createElement("span");
-    meta.className = "msg-meta";
-    meta.textContent = msg.timestamp || "";
-    stack.appendChild(meta);
-
-    row.appendChild(avatar);
-    row.appendChild(stack);
+    row.appendChild(badge);
+    row.appendChild(content);
     return row;
   }
 
   function showTypingIndicator() {
+    els.welcomeState.hidden = true;
+    els.chatLog.hidden = false;
+
     const row = document.createElement("div");
     row.id = "typingIndicator";
     row.className = "message-row bot";
     row.innerHTML = `
-      <div class="avatar" aria-hidden="true">🌿</div>
-      <div class="message-stack">
-        <div class="bubble" aria-label="AuraWell is typing">
-          <div class="typing-dots"><span></span><span></span><span></span></div>
-        </div>
+      <div class="bot-badge" aria-hidden="true">🌿</div>
+      <div class="assistant-content" aria-label="AuraWell is thinking">
+        <div class="typing-dots"><span></span><span></span><span></span></div>
       </div>
     `;
     els.chatLog.appendChild(row);
@@ -441,35 +576,46 @@ function initEngineBadge() {
   async function submitUserMessage(text) {
     if (isGenerating) return;
 
+    const thread = getActiveThread();
+    if (thread.messages.length === 0) {
+      thread.title = text.length > 36 ? `${text.slice(0, 36)}…` : text;
+      renderHistorySidebar();
+    }
+
     isGenerating = true;
     els.sendBtn.disabled = true;
 
-    appendMessage({
+    thread.messages.push({
       id: generateId(),
       role: "user",
       text,
       timestamp: formatTime(new Date())
     });
-
+    saveThreads();
+    renderActiveThread();
     showTypingIndicator();
 
     try {
-      const payload = await generateBotPayload(text);
+      const payload = await generateBotPayload(text, thread.messages);
       removeTypingIndicator();
-      appendMessage({
+      thread.messages.push({
         id: generateId(),
         role: "bot",
         timestamp: formatTime(new Date()),
         payload
       });
+      saveThreads();
+      renderActiveThread();
     } catch {
       removeTypingIndicator();
-      appendMessage({
+      thread.messages.push({
         id: generateId(),
         role: "bot",
         timestamp: formatTime(new Date()),
         payload: window.WellnessKB.getResponse(text)
       });
+      saveThreads();
+      renderActiveThread();
     } finally {
       isGenerating = false;
       els.sendBtn.disabled = false;
@@ -477,35 +623,17 @@ function initEngineBadge() {
     }
   }
 
-  async function generateBotPayload(userText) {
-    // Always evaluate deterministic safety guardrails first
-
-    // Handle guided breathing requests
-    if (/\b(breathing exercise|guided breathing|breathing practice)\b/i.test(userText)) {
-      return {
-        title: "🌿 Guided Breathing Exercise",
-        sections: [
-          "Find a comfortable position.",
-          "Breathe in gently, without forcing your breath.",
-          "Hold comfortably, then breathe out slowly.",
-          "Repeat at your own comfortable pace."
-        ],
-        tip: "Click below to start your guided breathing session.",
-        actionButton: {
-          type: "breathing",
-          label: "Start Breathing Exercise"
-        }
-      };
-    }
+  async function generateBotPayload(userText, threadMessages) {
     const safety = window.WellnessKB.checkSafetyGuardrails(userText);
     if (safety) {
-      await delay(240);
+      await delay(220);
       return safety;
     }
 
-    if (navigator.onLine && engineMode === "gemini") {
+    const apiKey = sessionStorage.getItem(SESSION_KEYS.API_KEY);
+    if (engineMode === "gemini" && apiKey) {
       try {
-        const replyMarkdown = await fetchGeminiReply(userText);
+        const replyMarkdown = await fetchGeminiReply(userText, apiKey, threadMessages);
         return {
           isSafetyAlert: false,
           rawMarkdown: replyMarkdown,
@@ -519,73 +647,113 @@ function initEngineBadge() {
         const fallback = window.WellnessKB.getResponse(userText);
         return {
           ...fallback,
-          tip: `${fallback.tip || ""} (Switched to Built-in Wellness Guide because AI mode could not connect: ${err.message})`.trim()
+          fallbackNote: `⚡ Answered using Offline Wellness Guide (${err.message})`
         };
       }
     }
 
-    // Slight natural pause for offline replies
-    await delay(260);
+    await delay(240);
     return window.WellnessKB.getResponse(userText);
   }
 
-async function fetchGeminiReply(userText) {
-    const response = await fetch("/api/chat", {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-            message: userText
-        })
+  async function fetchGeminiReply(userText, apiKey, threadMessages) {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
+
+    const prior = threadMessages.slice(-7, -1).map((m) => {
+      if (m.role === "user") {
+        return { role: "user", parts: [{ text: m.text }] };
+      }
+      const summary = m.payload?.rawMarkdown ||
+        [m.payload?.title, ...(m.payload?.sections || [])].filter(Boolean).join("\n");
+      return { role: "model", parts: [{ text: summary }] };
     });
 
-    const data = await response.json();
+    const body = {
+      systemInstruction: {
+        parts: [{
+          text: [
+            "You are AuraWell, a warm, evidence-informed Healthy Lifestyle Awareness Chatbot.",
+            "Share practical general wellness education on balanced nutrition, hydration, physical activity, sleep hygiene, stress management, and preventive habits.",
+            "Keep answers concise, scannable with short bullet points, and encouraging.",
+            "NEVER diagnose medical conditions, interpret lab results, or prescribe/adjust medications or dosages.",
+            "If the user describes medical symptoms or urgent concerns, advise consulting a licensed healthcare professional or emergency services."
+          ].join(" ")
+        }]
+      },
+      contents: [
+        ...prior,
+        { role: "user", parts: [{ text: userText }] }
+      ],
+      generationConfig: {
+        temperature: 0.6,
+        maxOutputTokens: 650
+      }
+    };
+
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": apiKey
+      },
+      body: JSON.stringify(body)
+    });
 
     if (!response.ok) {
-        throw new Error(data.error || "Gemini connection failed");
+      throw new Error(`HTTP ${response.status}`);
     }
 
-    if (!data.reply) {
-        throw new Error("Empty AI response");
+    const data = await response.json();
+    const candidateText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!candidateText) {
+      throw new Error("Empty model response");
     }
-
-    return data.reply;
+    return candidateText;
   }
 
   /* ========================================================================
-     Settings, Export & Clear
+     Settings & Export
      ======================================================================== */
 
   function openSettingsModal() {
-  engineMode = navigator.onLine ? "gemini" : "offline";
-  initEngineBadge();
-  els.settingsDialog.showModal();
-}
-
- function saveSettings(event) {
-  event.preventDefault();
-
-  engineMode = navigator.onLine ? "gemini" : "offline";
-
-  initEngineBadge();
-  els.settingsDialog.close();
-}
-
-  function clearConversation() {
-    messages = [createWelcomeMessage()];
-    saveMessages();
-    renderAllMessages();
+    const radios = els.settingsForm.querySelectorAll('input[name="engineMode"]');
+    radios.forEach((r) => {
+      r.checked = r.value === engineMode;
+    });
+    els.apiKeySection.hidden = engineMode !== "gemini";
+    els.geminiApiKeyInput.value = sessionStorage.getItem(SESSION_KEYS.API_KEY) || "";
+    els.settingsDialog.showModal();
   }
 
-  function exportChatTranscript() {
+  function saveSettings(event) {
+    event.preventDefault();
+    const selectedMode = els.settingsForm.querySelector('input[name="engineMode"]:checked')?.value || "offline";
+    const keyVal = els.geminiApiKeyInput.value.trim();
+
+    if (selectedMode === "gemini" && keyVal) {
+      sessionStorage.setItem(SESSION_KEYS.API_KEY, keyVal);
+      engineMode = "gemini";
+    } else if (selectedMode === "gemini" && !keyVal) {
+      sessionStorage.removeItem(SESSION_KEYS.API_KEY);
+      engineMode = "offline";
+    } else {
+      engineMode = "offline";
+    }
+
+    localStorage.setItem(STORAGE_KEYS.MODE, engineMode);
+    initEngineBadge();
+    els.settingsDialog.close();
+  }
+
+  function exportActiveChat() {
+    const thread = getActiveThread();
     const lines = [
-      "# AuraWell — Healthy Lifestyle Awareness Chat Transcript",
-      `Exported: ${new Date().toLocaleString()}`,
+      `# ${thread.title}`,
+      `Exported from AuraWell: ${new Date().toLocaleString()}`,
       ""
     ];
 
-    messages.forEach((m) => {
+    thread.messages.forEach((m) => {
       if (m.role === "user") {
         lines.push(`## You (${m.timestamp})`);
         lines.push(m.text);
@@ -607,7 +775,7 @@ async function fetchGeminiReply(userText) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `aurawell-wellness-chat-${getTodayKey()}.md`;
+    a.download = `aurawell-chat-${getTodayKey()}.md`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -671,26 +839,16 @@ async function fetchGeminiReply(userText) {
   }
 
   /* ========================================================================
-     Mobile Sidebar Helpers & Safe Markdown Formatting
+     Helpers & Safe Markdown Formatting
      ======================================================================== */
-
-  function openMobileSidebar() {
-    els.sidebar.classList.add("open");
-    els.sidebarBackdrop.hidden = false;
-  }
-
-  function closeMobileSidebar() {
-    els.sidebar.classList.remove("open");
-    els.sidebarBackdrop.hidden = true;
-  }
 
   function autoResizeTextarea() {
     els.messageInput.style.height = "auto";
-    els.messageInput.style.height = `${Math.min(els.messageInput.scrollHeight, 150)}px`;
+    els.messageInput.style.height = `${Math.min(els.messageInput.scrollHeight, 180)}px`;
   }
 
   function scrollToBottom() {
-    els.chatLog.scrollTop = els.chatLog.scrollHeight;
+    els.chatScrollArea.scrollTop = els.chatScrollArea.scrollHeight;
   }
 
   function escapeHTML(str) {
@@ -779,67 +937,5 @@ async function fetchGeminiReply(userText) {
     return new Promise((resolve) => setTimeout(resolve, ms));
   }
 
-  // Boot app
   init();
 })();
-
-// =====================================
-// AuraWell - Daily Wellness Tracker
-// =====================================
-
-const sleepInput = document.getElementById("sleepInput");
-const stepsInput = document.getElementById("stepsInput");
-const exerciseInput = document.getElementById("exerciseInput");
-const saveWellnessBtn = document.getElementById("saveWellnessBtn");
-const wellnessFeedback = document.getElementById("wellnessFeedback");
-
-// Load today's saved progress
-const today = new Date().toISOString().slice(0, 10);
-const savedWellness = JSON.parse(
-  localStorage.getItem("aurawellDailyTracker") || "{}"
-);
-
-if (savedWellness.date === today) {
-  sleepInput.value = savedWellness.sleep ?? "";
-  stepsInput.value = savedWellness.steps ?? "";
-  exerciseInput.value = savedWellness.exercise ?? "";
-  wellnessFeedback.textContent = "Your saved progress is loaded! 🌱";
-}
-
-// Save daily progress
-saveWellnessBtn.addEventListener("click", function () {
-  const sleep = Number(sleepInput.value);
-  const steps = Number(stepsInput.value);
-  const exercise = Number(exerciseInput.value);
-
-  if (
-    sleepInput.value === "" ||
-    stepsInput.value === "" ||
-    exerciseInput.value === "" ||
-    !Number.isFinite(sleep) ||
-    !Number.isFinite(steps) ||
-    !Number.isFinite(exercise) ||
-    sleep < 0 || sleep > 24 ||
-    steps < 0 ||
-    exercise < 0
-  ) {
-    wellnessFeedback.textContent =
-      "Please enter valid values in all three fields.";
-    return;
-  }
-
-  const wellnessData = {
-    date: today,
-    sleep: sleep,
-    steps: steps,
-    exercise: exercise
-  };
-
-  localStorage.setItem(
-    "aurawellDailyTracker",
-    JSON.stringify(wellnessData)
-  );
-
-  wellnessFeedback.textContent =
-    "Progress saved successfully! 💚 Keep building healthy habits.";
-});

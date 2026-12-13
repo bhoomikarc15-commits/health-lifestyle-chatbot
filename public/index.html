@@ -1,188 +1,311 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#eaf5ef">
-  <title>AuraWell - Healthy Lifestyle Chatbot</title>
+  <meta name="description" content="AuraWell — A Healthy Lifestyle Awareness Chatbot with a clean AI assistant interface.">
+  <title>AuraWell — Healthy Lifestyle AI Assistant</title>
   <link rel="stylesheet" href="styles.css">
-  <script src="knowledge-base.js" defer></script>
-  <script src="app.js" defer></script>
 </head>
 <body>
-  <div class="app-shell">
-
+  <div class="app-layout" id="appLayout">
+    <!-- Mobile Backdrop -->
     <div id="sidebarBackdrop" class="sidebar-backdrop" hidden></div>
 
-    <aside id="sidebar" class="sidebar">
-      <div class="brand">
-        <span class="brand-icon">🌿</span>
-        <div>
-          <h2>AuraWell</h2>
-          <small>Healthy Lifestyle Guide</small>
+    <!-- Collapsible Left Sidebar (ChatGPT / Antigravity Style) -->
+    <aside id="sidebar" class="sidebar" aria-label="Conversations and Wellness Tools">
+      <div class="sidebar-top">
+        <button id="newChatBtn" class="new-chat-btn" type="button">
+          <span class="btn-icon" aria-hidden="true">＋</span>
+          <span>New chat</span>
+        </button>
+        <button id="closeSidebarBtn" class="icon-btn" type="button" aria-label="Collapse sidebar" title="Close sidebar">
+          ◧
+        </button>
+      </div>
+
+      <!-- Recent Chats -->
+      <div class="sidebar-section">
+        <h2 class="sidebar-label">Chats</h2>
+        <ul id="chatHistoryList" class="history-list" aria-label="Recent conversations">
+          <!-- Rendered by app.js -->
+        </ul>
+      </div>
+
+      <!-- Quick Wellness Pillars -->
+      <div class="sidebar-section">
+        <h2 class="sidebar-label">Wellness Topics</h2>
+        <div id="topicList" class="topic-nav">
+          <button class="topic-item" type="button" data-prompt="What does a balanced, healthy plate look like for daily meals?">
+            <span aria-hidden="true">🥗</span>
+            <span>Balanced Nutrition</span>
+          </button>
+          <button class="topic-item" type="button" data-prompt="How much water should I drink daily and how do I stay hydrated?">
+            <span aria-hidden="true">💧</span>
+            <span>Hydration Guide</span>
+          </button>
+          <button class="topic-item" type="button" data-prompt="How much physical activity do adults need each week, and how can I start?">
+            <span aria-hidden="true">🏃</span>
+            <span>Movement &amp; Exercise</span>
+          </button>
+          <button class="topic-item" type="button" data-prompt="What are the best sleep hygiene habits for deeper, more restful sleep?">
+            <span aria-hidden="true">😴</span>
+            <span>Sleep Hygiene</span>
+          </button>
+          <button class="topic-item" type="button" data-prompt="What are practical ways to manage daily stress and avoid burnout?">
+            <span aria-hidden="true">🧘</span>
+            <span>Stress &amp; Mindfulness</span>
+          </button>
+          <button class="topic-item" type="button" data-prompt="What preventive health habits and daily ergonomics should I keep in mind?">
+            <span aria-hidden="true">🛡️</span>
+            <span>Preventive Habits</span>
+          </button>
         </div>
       </div>
 
-      <button id="closeSidebarBtn" class="icon-btn mobile-close">✕</button>
-
-      <div class="sidebar-content">
-        <h3>Wellness Topics</h3>
-        <div id="topicList" class="topic-list">
-          <button class="topic-btn" data-prompt="How can I eat a balanced diet?">🥗 Nutrition</button>
-          <button class="topic-btn" data-prompt="How much water should I drink?">💧 Hydration</button>
-          <button class="topic-btn" data-prompt="How can I improve my sleep?">😴 Sleep</button>
-          <button class="topic-btn" data-prompt="What exercises can beginners do?">🏃 Exercise</button>
-          <button class="topic-btn" data-prompt="How can I manage daily stress?">🧘 Stress management</button>
-          <button class="topic-btn" data-prompt="Give me some healthy daily habits.">🌱 Healthy habits</button>
-        </div>
-
-        <div class="hydration-card">
-          <h3>💧 Water Tracker</h3>
-          <p id="hydrationCountLabel">0 / 8 cups</p>
-          <div id="hydrationProgressBar" class="progress-track"
-               role="progressbar" aria-valuemin="0" aria-valuemax="8" aria-valuenow="0">
-            <div id="hydrationProgressFill" class="progress-fill"></div>
+      <!-- Bottom Compact Tools -->
+      <div class="sidebar-bottom">
+        <div class="mini-hydration">
+          <div class="mini-hydration-row">
+            <span>💧 Hydration</span>
+            <strong id="hydrationCountLabel">0 / 8</strong>
           </div>
-          <div class="water-actions">
-            <button id="removeWaterBtn" class="small-btn">−</button>
-            <button id="addWaterBtn" class="small-btn">+ Add Water</button>
+          <div class="mini-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="8" aria-valuenow="0" id="hydrationProgressBar">
+            <div class="mini-progress-fill" id="hydrationProgressFill"></div>
+          </div>
+          <div class="mini-hydration-actions">
+            <button id="removeWaterBtn" class="mini-btn" type="button" aria-label="Remove one cup">−1</button>
+            <button id="addWaterBtn" class="mini-btn mini-btn-accent" type="button" aria-label="Add one cup">+1 cup</button>
           </div>
         </div>
 
-<div class="hydration-card daily-tracker">
-  <h3>📊 Daily Wellness Tracker</h3>
+        <button id="openBreathingBtn" class="sidebar-footer-btn" type="button">
+          <span aria-hidden="true">🌬️</span>
+          <span>1-Min Guided Breathing</span>
+        </button>
 
-  <label for="sleepInput">😴 Sleep (hours)</label>
-  <input id="sleepInput" type="number" min="0" max="24" placeholder="e.g. 8">
-
-  <label for="stepsInput">🚶 Daily Steps</label>
-  <input id="stepsInput" type="number" min="0" placeholder="e.g. 5000">
-
-  <label for="exerciseInput">🏃 Exercise (minutes)</label>
-  <input id="exerciseInput" type="number" min="0" placeholder="e.g. 30">
-
-  <button id="saveWellnessBtn" class="small-btn">Save Today's Progress</button>
-  <p id="wellnessFeedback">Your daily progress will appear here.</p>
-</div>
-
-        <div class="daily-tip-card">
-          <h3>🌞 Daily Wellness Tip</h3>
-          <p id="dailyTipText">Start your day with a healthy habit.</p>
-          <button id="nextTipBtn" class="text-btn">Next tip →</button>
-        </div>
-      </div>
-
-      <div class="sidebar-footer">
-        <button id="openBreathingBtn" class="menu-btn">🧘 Breathing Exercise</button>
-        <button id="openSettingsBtn" class="menu-btn">⚙️ AI Settings</button>
-        <button id="openDisclaimerBtn" class="menu-btn">ⓘ Disclaimer</button>
+        <button id="openDisclaimerBtn" class="sidebar-footer-btn muted" type="button">
+          <span aria-hidden="true">⚕️</span>
+          <span>Health Disclaimer</span>
+        </button>
       </div>
     </aside>
 
-    <main class="main-panel">
+    <!-- Main Chat Canvas -->
+    <main class="main-canvas">
+      <!-- Minimal Top Bar -->
       <header class="topbar">
         <div class="topbar-left">
-          <button id="openSidebarBtn" class="icon-btn">☰</button>
-          <div>
-            <h1>Healthy Lifestyle Awareness Chat</h1>
-            <p><span class="online-dot"></span> <span id="modeBadge">Built-in Wellness Guide (Offline Ready)</span></p>
-          </div>
+          <button id="openSidebarBtn" class="icon-btn" type="button" aria-label="Open sidebar" title="Toggle sidebar">
+            ◧
+          </button>
+          <button id="openSettingsBtn" class="model-pill" type="button" title="Switch response mode">
+            <span class="model-dot" aria-hidden="true"></span>
+            <span class="model-name">AuraWell</span>
+            <span id="modeBadge" class="model-tag">Wellness Guide</span>
+            <span class="chevron" aria-hidden="true">▾</span>
+          </button>
         </div>
 
-        <div class="header-actions">
-          <button id="themeToggleBtn" class="icon-btn" title="Toggle theme">🌙</button>
-          <button id="exportChatBtn" class="icon-btn" title="Export chat">📥</button>
-          <button id="clearChatBtn" class="icon-btn" title="Clear chat">🗑️</button>
+        <div class="topbar-actions">
+          <button id="exportChatBtn" class="icon-btn" type="button" aria-label="Export chat" title="Export chat as Markdown">
+            📥
+          </button>
+          <button id="themeToggleBtn" class="icon-btn" type="button" aria-label="Toggle theme" title="Toggle light/dark mode">
+            ☀️
+          </button>
         </div>
       </header>
 
-      <div class="notice">
-        ℹ️ <strong>Awareness & Education:</strong> Ask about nutrition,
-        exercise, sleep, hydration, or stress. For personal diagnoses or
-        emergencies, always consult a licensed healthcare professional.
+      <!-- Scrollable Conversation Container -->
+      <div id="chatScrollArea" class="chat-scroll-area">
+        <!-- Empty / Welcome State (Centered like ChatGPT / Antigravity) -->
+        <section id="welcomeState" class="welcome-state" aria-label="Welcome">
+          <div class="welcome-logo" aria-hidden="true">🌿</div>
+          <h1 class="welcome-heading">How can I support your wellness today?</h1>
+          <p class="welcome-sub">
+            Ask anything about nutrition, hydration, exercise, sleep hygiene, or stress relief.
+          </p>
+
+          <div class="starter-grid" id="starterGrid">
+            <button class="starter-card" type="button" data-prompt="What does a balanced, healthy plate look like for daily meals?">
+              <span class="starter-icon" aria-hidden="true">🥗</span>
+              <div>
+                <strong>Balanced Meal Plate</strong>
+                <small>Simple proportions for everyday nutrition</small>
+              </div>
+            </button>
+
+            <button class="starter-card" type="button" data-prompt="I weigh 70 kg, how much water should I drink?">
+              <span class="starter-icon" aria-hidden="true">💧</span>
+              <div>
+                <strong>Daily Hydration Estimate</strong>
+                <small>Calculate fluid needs by body weight</small>
+              </div>
+            </button>
+
+            <button class="starter-card" type="button" data-prompt="Give me quick desk stretches for work">
+              <span class="starter-icon" aria-hidden="true">🧘</span>
+              <div>
+                <strong>Quick Desk Stretches</strong>
+                <small>Release neck, shoulder &amp; back tension</small>
+              </div>
+            </button>
+
+            <button class="starter-card" type="button" data-prompt="What are the best sleep hygiene habits for deeper, more restful sleep?">
+              <span class="starter-icon" aria-hidden="true">😴</span>
+              <div>
+                <strong>Better Sleep Habits</strong>
+                <small>Wind-down routine &amp; circadian tips</small>
+              </div>
+            </button>
+          </div>
+
+          <div class="tip-pill">
+            <span>✨ <strong>Tip:</strong> <span id="dailyTipText"></span></span>
+            <button id="nextTipBtn" class="tip-shuffle-btn" type="button" title="Next wellness tip">↻</button>
+          </div>
+        </section>
+
+        <!-- Active Message Stream -->
+        <div id="chatLog" class="chat-log" role="log" aria-live="polite" aria-relevant="additions" hidden>
+          <!-- Rendered by app.js -->
+        </div>
       </div>
 
-      <section id="chatLog" class="chat-log" aria-live="polite"></section>
+      <!-- Floating Bottom Composer Dock -->
+      <footer class="composer-dock">
+        <form id="chatForm" class="composer-box">
+          <label for="messageInput" class="sr-only">Message AuraWell</label>
+          <textarea
+            id="messageInput"
+            class="composer-textarea"
+            rows="1"
+            maxlength="1200"
+            placeholder="Ask anything about healthy living..."
+            required
+          ></textarea>
 
-      <footer class="composer-area">
-        <form id="chatForm" class="composer">
-          <textarea id="messageInput" rows="1"
-            placeholder="Ask about balanced meals, sleep tips, desk stretches, hydration..."
-            aria-label="Your message"></textarea>
-          <button id="sendBtn" type="submit">Send ➤</button>
+          <div class="composer-toolbar">
+            <div class="composer-tools-left">
+              <button id="composerBreathingBtn" class="tool-chip" type="button" title="Start 1-minute box breathing">
+                🌬️ Breathe
+              </button>
+              <button id="composerTipBtn" class="tool-chip" type="button" title="Ask for a daily healthy habit">
+                ✨ Daily Habit
+              </button>
+            </div>
+
+            <button id="sendBtn" class="send-circle-btn" type="submit" aria-label="Send message">
+              <span aria-hidden="true">↑</span>
+            </button>
+          </div>
         </form>
-        <p class="footer-note">AuraWell provides educational wellness information, not medical treatment.</p>
+
+        <p class="legal-footnote">
+          AuraWell shares general healthy lifestyle information only and cannot diagnose or treat medical conditions.
+        </p>
       </footer>
     </main>
   </div>
 
+  <!-- AI Settings Modal -->
+  <dialog id="settingsDialog" class="modal" aria-labelledby="settingsTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="settingsTitle">Model &amp; Response Mode</h2>
+        <button class="icon-btn" type="button" data-close-dialog="settingsDialog" aria-label="Close settings">✕</button>
+      </div>
+      <form id="settingsForm" class="modal-body">
+        <p class="modal-desc">
+          Choose between the built-in offline wellness guide or connect your own Gemini API key for open-ended conversations.
+        </p>
 
-<!-- AI Settings -->
-<dialog id="settingsDialog">
-  <form id="settingsForm" class="dialog-content">
-    <h2>⚙️ AuraWell Connection Status</h2>
+        <fieldset class="radio-group">
+          <legend class="sr-only">Select response engine</legend>
+          <label class="radio-option">
+            <input type="radio" name="engineMode" value="offline" checked>
+            <span>
+              <strong>AuraWell Offline Guide (Default)</strong>
+              <small>Instant, private, works offline with curated healthy lifestyle knowledge.</small>
+            </span>
+          </label>
+          <label class="radio-option">
+            <input type="radio" name="engineMode" value="gemini">
+            <span>
+              <strong>Gemini AI + Wellness Guardrails</strong>
+              <small>Uses your Gemini API key from this browser tab with automatic offline fallback.</small>
+            </span>
+          </label>
+        </fieldset>
 
-    <p>
-      AuraWell automatically selects the response mode based on your
-      internet connection.
-    </p>
+        <div id="apiKeySection" class="field-group" hidden>
+          <label for="geminiApiKeyInput" class="field-label">Gemini API Key (session only)</label>
+          <input
+            id="geminiApiKeyInput"
+            type="password"
+            class="text-input"
+            placeholder="AIza..."
+            autocomplete="off"
+          >
+          <small class="field-help">
+            Stored in <code>sessionStorage</code> only for this tab and cleared when closed.
+          </small>
+        </div>
 
-    <div class="option-row">
-      <span>
-        <strong>🌐 Online Mode</strong><br>
-        Uses Gemini AI when the internet and AI service are available.
-      </span>
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary" data-close-dialog="settingsDialog">Cancel</button>
+          <button type="submit" class="btn-primary">Save</button>
+        </div>
+      </form>
     </div>
+  </dialog>
 
-    <div class="option-row">
-      <span>
-        <strong>🌿 Offline Mode</strong><br>
-        Uses the built-in wellness guide when offline.
-      </span>
-    </div>
-
-    <p class="help-text">
-      No manual switching or customer API key is required.
-    </p>
-
-    <div class="dialog-actions">
-      <button type="button" class="primary-btn"
-        data-close-dialog="settingsDialog">
-        Close
-      </button>
-    </div>
-  </form>
-</dialog>
-
-
-  <!-- Breathing Exercise -->
-  <dialog id="breathingDialog">
-    <div class="dialog-content">
-      <h2>🧘 Guided Breathing</h2>
-      <p>Follow the four-step breathing cycle.</p>
-      <div id="breathingOrb" class="breathing-orb"></div>
-      <h3 id="breathingPhaseText">Ready</h3>
-      <p id="breathingTimerText">Cycle 0 of 4</p>
-      <div class="dialog-actions">
-       <button id="startBreathingBtn" class="primary-btn">Start</button>
-        <button id="stopBreathingBtn" class="secondary-btn" hidden>Stop</button>
-        <button type="button" class="secondary-btn" data-close-dialog="breathingDialog">Close</button>
+  <!-- Guided Breathing Modal -->
+  <dialog id="breathingDialog" class="modal" aria-labelledby="breathingTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="breathingTitle">🌬️ 1-Minute Box Breathing</h2>
+        <button class="icon-btn" type="button" data-close-dialog="breathingDialog" aria-label="Close breathing exercise">✕</button>
+      </div>
+      <div class="modal-body breathing-body">
+        <p class="modal-desc">Follow the orb for 4 cycles (4s Inhale · 4s Hold · 4s Exhale · 4s Hold).</p>
+        <div class="breathing-stage">
+          <div id="breathingOrb" class="breathing-orb">
+            <span id="breathingPhaseText">Ready</span>
+          </div>
+        </div>
+        <p id="breathingTimerText" class="breathing-timer">Cycle 0 of 4</p>
+        <div class="breathing-controls">
+          <button id="startBreathingBtn" class="btn-primary" type="button">Start Exercise</button>
+          <button id="stopBreathingBtn" class="btn-secondary" type="button" hidden>Pause / Reset</button>
+        </div>
       </div>
     </div>
   </dialog>
 
-  <!-- Disclaimer -->
-  <dialog id="disclaimerDialog">
-    <div class="dialog-content">
-      <h2>Health Disclaimer</h2>
-      <p>AuraWell is designed for general health awareness and educational purposes.</p>
-      <p>It does not diagnose, treat, or prevent medical conditions. Always seek advice from a qualified healthcare professional for medical concerns.</p>
-      <div class="dialog-actions">
-        <button type="button" class="primary-btn" data-close-dialog="disclaimerDialog">Understood</button>
+  <!-- Medical Disclaimer Modal -->
+  <dialog id="disclaimerDialog" class="modal" aria-labelledby="disclaimerTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="disclaimerTitle">⚕️ Health &amp; Wellness Disclaimer</h2>
+        <button class="icon-btn" type="button" data-close-dialog="disclaimerDialog" aria-label="Close disclaimer">✕</button>
+      </div>
+      <div class="modal-body">
+        <p><strong>General Education Only:</strong> AuraWell provides general lifestyle awareness on nutrition, hydration, movement, sleep hygiene, and stress management.</p>
+        <ul class="clean-list">
+          <li>It does <strong>not</strong> diagnose conditions, interpret lab tests, or prescribe medications.</li>
+          <li>Consult a licensed physician, registered dietitian, or mental health professional for personal medical guidance.</li>
+          <li><strong>Emergencies:</strong> Contact your local emergency number (e.g., 911 / 112) immediately for urgent symptoms.</li>
+        </ul>
+        <div class="modal-footer">
+          <button type="button" class="btn-primary" data-close-dialog="disclaimerDialog">Got it</button>
+        </div>
       </div>
     </div>
   </dialog>
 
+  <script src="knowledge-base.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>
