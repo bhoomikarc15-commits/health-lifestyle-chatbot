@@ -210,57 +210,28 @@
   </div>
 
   <!-- AI Settings Modal -->
-  <dialog id="settingsDialog" class="modal" aria-labelledby="settingsTitle">
-    <div class="modal-card">
-      <div class="modal-header">
-        <h2 id="settingsTitle">Model &amp; Response Mode</h2>
-        <button class="icon-btn" type="button" data-close-dialog="settingsDialog" aria-label="Close settings">✕</button>
-      </div>
-      <form id="settingsForm" class="modal-body">
-        <p class="modal-desc">
-          Choose between the built-in offline wellness guide or connect your own Gemini API key for open-ended conversations.
-        </p>
-
-        <fieldset class="radio-group">
-          <legend class="sr-only">Select response engine</legend>
-          <label class="radio-option">
-            <input type="radio" name="engineMode" value="offline" checked>
-            <span>
-              <strong>AuraWell Offline Guide (Default)</strong>
-              <small>Instant, private, works offline with curated healthy lifestyle knowledge.</small>
-            </span>
-          </label>
-          <label class="radio-option">
-            <input type="radio" name="engineMode" value="gemini">
-            <span>
-              <strong>Gemini AI + Wellness Guardrails</strong>
-              <small>Uses your Gemini API key from this browser tab with automatic offline fallback.</small>
-            </span>
-          </label>
-        </fieldset>
-
-        <div id="apiKeySection" class="field-group" hidden>
-          <label for="geminiApiKeyInput" class="field-label">Gemini API Key (session only)</label>
-          <input
-            id="geminiApiKeyInput"
-            type="password"
-            class="text-input"
-            placeholder="AIza..."
-            autocomplete="off"
-          >
-          <small class="field-help">
-            Stored in <code>sessionStorage</code> only for this tab and cleared when closed.
-          </small>
-        </div>
-
-        <div class="modal-footer">
-          <button type="button" class="btn-secondary" data-close-dialog="settingsDialog">Cancel</button>
-          <button type="submit" class="btn-primary">Save</button>
-        </div>
-      </form>
+<dialog id="settingsDialog" class="modal" aria-labelledby="settingsTitle">
+  <div class="modal-card">
+    <div class="modal-header">
+      <h2 id="settingsTitle">AuraWell AI Settings</h2>
+      <button class="icon-btn" type="button"
+        data-close-dialog="settingsDialog"
+        aria-label="Close settings">✕</button>
     </div>
-  </dialog>
 
+    <div class="modal-body">
+      <p class="modal-desc">
+        AuraWell automatically switches between Gemini AI and
+        the Offline Wellness Guide depending on availability.
+      </p>
+
+      <div class="modal-footer">
+        <button type="button" class="btn-primary"
+          data-close-dialog="settingsDialog">Done</button>
+      </div>
+    </div>
+  </div>
+</dialog>
   <!-- Guided Breathing Modal -->
   <dialog id="breathingDialog" class="modal" aria-labelledby="breathingTitle">
     <div class="modal-card">

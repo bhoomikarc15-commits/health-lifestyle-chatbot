@@ -12,16 +12,10 @@
     THREADS: "aurawell_threads_v2",
     ACTIVE_THREAD: "aurawell_active_thread_v2",
     HYDRATION: "aurawell_hydration_v1",
-    THEME: "aurawell_theme_v2",
-    MODE: "aurawell_engine_mode_v1"
-  };
-
-  const SESSION_KEYS = {
-    API_KEY: "aurawell_gemini_api_key"
+    THEME: "aurawell_theme_v2"
   };
 
   const HYDRATION_GOAL = 8;
-  const GEMINI_MODEL = "gemini-3-flash-preview";
 
   const els = {
     appLayout: document.getElementById("appLayout"),
@@ -59,10 +53,6 @@
 
     openSettingsBtn: document.getElementById("openSettingsBtn"),
     settingsDialog: document.getElementById("settingsDialog"),
-    settingsForm: document.getElementById("settingsForm"),
-    apiKeySection: document.getElementById("apiKeySection"),
-    geminiApiKeyInput: document.getElementById("geminiApiKeyInput"),
-
     openBreathingBtn: document.getElementById("openBreathingBtn"),
     breathingDialog: document.getElementById("breathingDialog"),
     breathingOrb: document.getElementById("breathingOrb"),
@@ -79,7 +69,6 @@
   let activeThreadId = null;
   let isGenerating = false;
   let currentTipIndex = 0;
-  let engineMode = localStorage.getItem(STORAGE_KEYS.MODE) || "offline";
 
   let breathingInterval = null;
   let breathingRunning = false;
@@ -172,14 +161,6 @@
       });
     });
 
-    // Settings Form
-    els.settingsForm.addEventListener("change", (event) => {
-      if (event.target.name === "engineMode") {
-        els.apiKeySection.hidden = event.target.value !== "gemini";
-      }
-    });
-    els.settingsForm.addEventListener("submit", saveSettings);
-
     // Breathing Controls
     els.startBreathingBtn.addEventListener("click", startBreathingExercise);
     els.stopBreathingBtn.addEventListener("click", resetBreathingExercise);
@@ -223,19 +204,9 @@
     const current = document.documentElement.getAttribute("data-theme") || "dark";
     applyTheme(current === "dark" ? "light" : "dark");
   }
-
-  function initEngineBadge() {
-    const hasKey = Boolean(sessionStorage.getItem(SESSION_KEYS.API_KEY));
-    if (engineMode === "gemini" && hasKey) {
-      els.modeBadge.textContent = "Gemini AI";
-    } else {
-      if (engineMode === "gemini" && !hasKey) {
-        engineMode = "offline";
-      }
-      els.modeBadge.textContent = "Wellness Guide";
-    }
-  }
-
+function initEngineBadge() {
+  els.modeBadge.textContent = "Checking connection...";
+}
   /* ========================================================================
      Hydration Tracker
      ======================================================================== */
@@ -622,129 +593,60 @@
       els.messageInput.focus();
     }
   }
+async function generateBotPayload(userText, threadMessages) {
+  const safety = window.WellnessKB.checkSafetyGuardrails(userText);
 
-  async function generateBotPayload(userText, threadMessages) {
-    const safety = window.WellnessKB.checkSafetyGuardrails(userText);
-    if (safety) {
-      await delay(220);
-      return safety;
-    }
-
-    const apiKey = sessionStorage.getItem(SESSION_KEYS.API_KEY);
-    if (engineMode === "gemini" && apiKey) {
-      try {
-        const replyMarkdown = await fetchGeminiReply(userText, apiKey, threadMessages);
-        return {
-          isSafetyAlert: false,
-          rawMarkdown: replyMarkdown,
-          suggestions: [
-            "Give me one small habit I can start today",
-            "How does sleep connect to this?",
-            "Any balanced nutrition tips related to this?"
-          ]
-        };
-      } catch (err) {
-        const fallback = window.WellnessKB.getResponse(userText);
-        return {
-          ...fallback,
-          fallbackNote: `⚡ Answered using Offline Wellness Guide (${err.message})`
-        };
-      }
-    }
-
-    await delay(240);
-    return window.WellnessKB.getResponse(userText);
+  if (safety) {
+    await delay(220);
+    return safety;
   }
 
-  async function fetchGeminiReply(userText, apiKey, threadMessages) {
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
-
-    const prior = threadMessages.slice(-7, -1).map((m) => {
-      if (m.role === "user") {
-        return { role: "user", parts: [{ text: m.text }] };
-      }
-      const summary = m.payload?.rawMarkdown ||
-        [m.payload?.title, ...(m.payload?.sections || [])].filter(Boolean).join("\n");
-      return { role: "model", parts: [{ text: summary }] };
-    });
-
-    const body = {
-      systemInstruction: {
-        parts: [{
-          text: [
-            "You are AuraWell, a warm, evidence-informed Healthy Lifestyle Awareness Chatbot.",
-            "Share practical general wellness education on balanced nutrition, hydration, physical activity, sleep hygiene, stress management, and preventive habits.",
-            "Keep answers concise, scannable with short bullet points, and encouraging.",
-            "NEVER diagnose medical conditions, interpret lab results, or prescribe/adjust medications or dosages.",
-            "If the user describes medical symptoms or urgent concerns, advise consulting a licensed healthcare professional or emergency services."
-          ].join(" ")
-        }]
-      },
-      contents: [
-        ...prior,
-        { role: "user", parts: [{ text: userText }] }
-      ],
-      generationConfig: {
-        temperature: 0.6,
-        maxOutputTokens: 650
-      }
-    };
-
-    const response = await fetch(endpoint, {
+  try {
+    const response = await fetch("/api/chat", {
       method: "POST",
       headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": apiKey
+        "Content-Type": "application/json"
       },
-      body: JSON.stringify(body)
+      body: JSON.stringify({ message: userText })
     });
 
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}`);
-    }
-
     const data = await response.json();
-    const candidateText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!candidateText) {
-      throw new Error("Empty model response");
-    }
-    return candidateText;
-  }
 
-  /* ========================================================================
+    if (!response.ok || !data.reply) {
+      throw new Error(data.error || "Gemini unavailable");
+    }
+
+    els.modeBadge.textContent = "Gemini AI";
+
+    return {
+      isSafetyAlert: false,
+      rawMarkdown: data.reply,
+      suggestions: [
+        "Give me one small habit I can start today",
+        "How does sleep connect to this?",
+        "Any balanced nutrition tips related to this?"
+      ]
+    };
+
+  } catch (err) {
+    console.error("Gemini API error:",err);
+    els.modeBadge.textContent = "Offline Wellness Guide";
+
+    await delay(220);
+
+    return {
+      ...window.WellnessKB.getResponse(userText),
+      fallbackNote: "Gemini unavailable. Using Offline Wellness Guide."
+    };
+  }
+} 
+/* ========================================================================
      Settings & Export
      ======================================================================== */
 
   function openSettingsModal() {
-    const radios = els.settingsForm.querySelectorAll('input[name="engineMode"]');
-    radios.forEach((r) => {
-      r.checked = r.value === engineMode;
-    });
-    els.apiKeySection.hidden = engineMode !== "gemini";
-    els.geminiApiKeyInput.value = sessionStorage.getItem(SESSION_KEYS.API_KEY) || "";
     els.settingsDialog.showModal();
   }
-
-  function saveSettings(event) {
-    event.preventDefault();
-    const selectedMode = els.settingsForm.querySelector('input[name="engineMode"]:checked')?.value || "offline";
-    const keyVal = els.geminiApiKeyInput.value.trim();
-
-    if (selectedMode === "gemini" && keyVal) {
-      sessionStorage.setItem(SESSION_KEYS.API_KEY, keyVal);
-      engineMode = "gemini";
-    } else if (selectedMode === "gemini" && !keyVal) {
-      sessionStorage.removeItem(SESSION_KEYS.API_KEY);
-      engineMode = "offline";
-    } else {
-      engineMode = "offline";
-    }
-
-    localStorage.setItem(STORAGE_KEYS.MODE, engineMode);
-    initEngineBadge();
-    els.settingsDialog.close();
-  }
-
   function exportActiveChat() {
     const thread = getActiveThread();
     const lines = [
